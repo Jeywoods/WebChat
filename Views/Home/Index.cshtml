@@ -1,0 +1,330 @@
+@{
+    ViewData["Title"] = "Chats Page";
+    Layout = null;
+    var displayName = ViewData["UserDisplayName"]?.ToString() ?? "User";
+    var avatarUrl = ViewData["UserAvatarUrl"]?.ToString() ?? "https://api.dicebear.com/7.x/avataaars/svg?seed=user";
+    var userEmail = ViewData["UserEmail"]?.ToString() ?? "";
+}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Messages — Greenswamp</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        swamp: {
+                            50: '#f0fdf4', 100: '#dcfce7', 200: '#bbf7d0',
+                            300: '#86efac', 400: '#4ade80', 500: '#22c55e',
+                            600: '#16a34a', 700: '#15803d', 800: '#166534', 900: '#14532d',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .msg-enter {
+            animation: fadeSlideIn 0.2s ease-out;
+        }
+
+        @@keyframes fadeSlideIn {
+            from {
+                opacity: 0;
+                transform: translateY(8px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .active-group {
+            background-color: #dcfce7;
+            border-left: 3px solid #16a34a;
+        }
+    </style>
+</head>
+<body class="bg-swamp-50 h-screen overflow-hidden">
+
+    <script>
+    const CURRENT_USER_DISPLAY_NAME = "@Html.Raw(displayName.Replace("\"", "\\\""))";
+    const CURRENT_USER_AVATAR = "@Html.Raw(avatarUrl.Replace("\"", "\\\""))";
+    const CURRENT_USER_EMAIL = "@Html.Raw(userEmail.Replace("\"", "\\\""))";
+    </script>
+
+    <div class="max-w-7xl mx-auto h-full flex">
+
+        <!-- LEFT COLUMN -->
+        <div class="w-80 bg-white border-r border-swamp-100 flex flex-col flex-shrink-0">
+
+            <!-- User Header -->
+            <div class="p-4 border-b border-swamp-100 bg-swamp-600">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center space-x-3">
+                        <div class="relative">
+                            <img src="@avatarUrl" alt="@displayName"
+                                 class="w-10 h-10 rounded-full border-2 border-swamp-300 object-cover bg-swamp-200"
+                                 onerror="this.src='https://api.dicebear.com/7.x/avataaars/svg?seed=@Uri.EscapeDataString(displayName)'">
+                            <div class="absolute bottom-0 right-0 w-3 h-3 bg-green-400 rounded-full border-2 border-swamp-600"></div>
+                        </div>
+                        <div>
+                            <p class="font-semibold text-white text-sm">@displayName</p>
+                            <p class="text-swamp-200 text-xs truncate max-w-[130px]">@userEmail</p>
+                        </div>
+                    </div>
+                    <a href="#" id="logoutBtn" title="Выйти"
+                       class="p-2 hover:bg-swamp-700 rounded-full transition">
+                        <svg class="w-5 h-5 text-swamp-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                  d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h6a2 2 0 012 2v1" />
+                        </svg>
+                    </a>
+                </div>
+                <div class="mt-3 flex items-center space-x-2">
+                    <div class="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>
+                    <span class="text-swamp-200 text-xs">Онлайн: <span id="onlineCount">0</span> чел.</span>
+                </div>
+            </div>
+
+            <!-- Channels Header -->
+            <div class="p-4 pb-2">
+                <h2 class="text-xs font-semibold text-swamp-500 uppercase tracking-wider">Каналы</h2>
+            </div>
+
+            <!-- Group List -->
+            <div class="flex-1 overflow-y-auto px-2 space-y-1" id="groupList"></div>
+
+            <!-- Add Group -->
+            <div class="p-4 border-t border-swamp-100">
+                <div class="flex space-x-2">
+                    <input type="text" id="newGroupInput" placeholder="Новый канал..."
+                           class="flex-1 px-3 py-2 text-sm bg-swamp-50 border border-swamp-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-swamp-400 text-swamp-900 placeholder-swamp-400">
+                    <button id="createGroupBtn"
+                            class="px-3 py-2 bg-swamp-600 hover:bg-swamp-700 text-white rounded-xl text-sm font-medium transition">
+                        +
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT COLUMN -->
+        <div class="flex-1 flex flex-col min-w-0">
+
+            <!-- Chat Header -->
+            <div class="px-6 py-4 bg-white border-b border-swamp-100 flex items-center justify-between shadow-sm">
+                <div class="flex items-center space-x-3">
+                    <div class="w-8 h-8 bg-swamp-600 rounded-full flex items-center justify-center">
+                        <span class="text-white text-sm font-bold">#</span>
+                    </div>
+                    <div>
+                        <h3 class="font-semibold text-swamp-900" id="currentGroupTitle">FIIT</h3>
+                        <div id="typingIndicator" class="text-xs text-swamp-500 hidden">
+                            <span class="animate-pulse">печатает...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Messages -->
+            <div id="messages-container" class="flex-1 overflow-y-auto p-6 space-y-4 bg-swamp-50">
+                <div class="text-center">
+                    <p class="text-swamp-400 text-sm">👋 Добро пожаловать в <span class="font-semibold">#FIIT</span></p>
+                </div>
+            </div>
+
+            <!-- Input -->
+            <div class="p-4 bg-white border-t border-swamp-100">
+                <div class="relative">
+                    <div id="typingStatus" class="absolute -top-6 left-0 text-xs text-swamp-500 hidden animate-pulse"></div>
+                    <div class="flex space-x-2 items-center">
+                        <img src="@avatarUrl" class="w-8 h-8 rounded-full flex-shrink-0 object-cover bg-swamp-200"
+                             onerror="this.src='https://api.dicebear.com/7.x/avataaars/svg?seed=@Uri.EscapeDataString(displayName)'">
+                        <input type="text" placeholder="Написать сообщение..."
+                               class="flex-1 pl-4 pr-12 py-3 bg-swamp-50 rounded-2xl border border-swamp-200 focus:outline-none focus:ring-2 focus:ring-swamp-400 placeholder-swamp-400 text-swamp-900 transition"
+                               id="messageInput">
+                        <button id="sendBtn"
+                                class="p-3 bg-swamp-600 hover:bg-swamp-700 text-white rounded-2xl transition shadow-md flex-shrink-0">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" transform="rotate(90)">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
+    <script>
+        let currentGroup = 'FIIT'
+        const groups = [];
+        let typingTimeout;
+
+        const connection = new signalR.HubConnectionBuilder()
+            .withUrl("/chats")
+            .configureLogging(signalR.LogLevel.Warning)
+            .withAutomaticReconnect()
+            .build();
+
+        async function start() {
+            try {
+                await connection.start();
+                console.log("SignalR Connected");
+            } catch (err) {
+                console.error(err);
+                setTimeout(start, 5000);
+            }
+        }
+
+        // ===== Listeners =====
+        connection.on("ReceiveMessage", (userId, displayName, avatarUrl, message, timestamp) => {
+            const isSent = (displayName === CURRENT_USER_DISPLAY_NAME);
+            appendMessage(displayName, avatarUrl, message, isSent, timestamp);
+        });
+
+        connection.on("UserTyping", (name) => {
+            const el = document.getElementById("typingStatus");
+            el.textContent = `${name} печатает...`;
+            el.classList.remove("hidden");
+            clearTimeout(typingTimeout);
+            typingTimeout = setTimeout(() => el.classList.add("hidden"), 2000);
+        });
+
+        connection.on("OnlineCountUpdated", (count) => {
+            document.getElementById("onlineCount").textContent = count;
+        });
+
+        connection.on("GroupListUpdated", (groupList) => {
+            groupList.forEach(g => { if (!groups.includes(g)) groups.push(g); });
+            renderGroupList();
+        });
+
+        connection.on("LoadHistory", (messages) => {
+            clearMessages();
+            messages.forEach(m => {
+                const isSent = m.displayName === CURRENT_USER_DISPLAY_NAME;
+                appendMessage(m.displayName, m.avatarUrl, m.message, isSent, m.timestamp);
+            });
+        });
+
+        connection.on("JoinedGroup", (groupName) => {
+            currentGroup = groupName;
+            document.getElementById("currentGroupTitle").textContent = groupName;
+            renderGroupList();
+        });
+
+        // ===== Groups =====
+        function renderGroupList() {
+            const list = document.getElementById("groupList");
+            list.innerHTML = "";
+            groups.forEach(g => {
+                const div = document.createElement("div");
+                div.className = `flex items-center px-3 py-2.5 rounded-xl cursor-pointer transition ${g === currentGroup ? 'active-group' : 'hover:bg-swamp-50'}`;
+                div.innerHTML = `
+                    <span class="text-swamp-500 mr-2 font-mono text-sm">#</span>
+                    <span class="text-swamp-800 text-sm font-medium">${escapeHtml(g)}</span>
+                `;
+                div.onclick = () => switchGroup(g);
+                list.appendChild(div);
+            });
+        }
+
+        async function switchGroup(groupName) {
+            if (groupName === currentGroup) return;
+            try {
+                await connection.invoke("LeaveGroup", currentGroup);
+                await connection.invoke("JoinGroup", groupName);
+            } catch (e) { console.error(e); }
+        }
+
+        async function createGroup() {
+            const input = document.getElementById("newGroupInput");
+            const name = input.value.trim().toLowerCase().replace(/\s+/g, '-');
+            if (!name) return;
+            input.value = "";
+            await connection.invoke("CreateGroup", name);
+            await switchGroup(name);
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById("messageInput");
+            const message = input.value.trim();
+            if (!message) return;
+            try {
+                await connection.invoke("SendMessage", currentGroup, message);
+                input.value = "";
+            } catch (err) { console.error(err); }
+        }
+
+        document.getElementById("messageInput").addEventListener("keypress", async (e) => {
+            if (e.key === "Enter") await sendMessage();
+        });
+
+        document.getElementById("messageInput").addEventListener("input", async () => {
+            try { await connection.invoke("TypingNotification", currentGroup); } catch { }
+        });
+
+        document.getElementById("sendBtn").addEventListener("click", sendMessage);
+
+        document.getElementById("createGroupBtn").addEventListener("click", createGroup);
+
+        document.getElementById("newGroupInput").addEventListener("keypress", async (e) => {
+            if (e.key === "Enter") await createGroup();
+        });
+
+        document.getElementById("logoutBtn").addEventListener("click", (e) => {
+            e.preventDefault();
+            const returnUrl = encodeURIComponent(window.location.pathname + window.location.search);
+            window.location.href = `/Account/Logout?returnUrl=${returnUrl}`;
+        });
+
+        // ===== DOM helpers =====
+        function appendMessage(displayName, avatarUrl, message, isSent, timestamp) {
+            const container = document.getElementById("messages-container");
+            const div = document.createElement("div");
+            div.className = `flex items-end space-x-2 msg-enter ${isSent ? 'justify-end' : ''}`;
+
+            const avatar = `<img src="${escapeHtml(avatarUrl)}" class="w-8 h-8 rounded-full flex-shrink-0 object-cover bg-swamp-200"
+                onerror="this.src='https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(displayName)}'">`;
+
+            const bubble = isSent
+                ? `<div class="max-w-xs lg:max-w-md">
+                       <div class="bg-swamp-600 text-white px-4 py-2.5 rounded-2xl rounded-br-sm shadow-sm">
+                           <p class="text-sm">${escapeHtml(message)}</p>
+                       </div>
+                       <div class="flex items-center justify-end mt-1">
+                           <span class="text-xs text-swamp-400">${timestamp}</span>
+                       </div>
+                   </div>`
+                : `<div class="max-w-xs lg:max-w-md">
+                       <p class="text-xs text-swamp-600 font-medium mb-1 ml-1">${escapeHtml(displayName)}</p>
+                       <div class="bg-white px-4 py-2.5 rounded-2xl rounded-bl-sm shadow-sm">
+                           <p class="text-sm text-swamp-900">${escapeHtml(message)}</p>
+                       </div>
+                       <span class="text-xs text-swamp-400 mt-1 block ml-1">${timestamp}</span>
+                   </div>`;
+
+            div.innerHTML = isSent ? bubble + avatar : avatar + bubble;
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function clearMessages() {
+            const c = document.getElementById("messages-container");
+            c.innerHTML = `<div class="text-center"><p class="text-swamp-400 text-sm">👋 Добро пожаловать в <span class="font-semibold">#${escapeHtml(currentGroup)}</span></p></div>`;
+        }
+
+        function escapeHtml(text) {
+            return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        start();
+    </script>
+</body>
+</html>
